@@ -15,7 +15,10 @@ window.EmojiEnhancerCore = (function () {
     };
 
     const setupInterceptor = () => {
-        if (typeof originalFetch !== 'function') return;
+        if (typeof originalFetch !== 'function') {
+            console.error("[EmojiEnhancer] Fetch API 不可用，无法安装表情拦截器");
+            return;
+        }
 
         window.fetch = async function (...args) {
             const [resource, options] = args;
@@ -45,7 +48,8 @@ window.EmojiEnhancerCore = (function () {
                 let json;
                 try {
                     json = await clonedResponse.json();
-                } catch {
+                } catch (err) {
+                    console.error("[EmojiEnhancer] 表情接口响应解析失败", err);
                     return response;
                 }
 
@@ -55,6 +59,8 @@ window.EmojiEnhancerCore = (function () {
                         const insertIndex = Math.min(4, json.data.packages.length);
                         json.data.packages.splice(insertIndex, 0, cachedPreloadEmoji);
                     }
+                } else {
+                    console.error("[EmojiEnhancer] 表情接口响应缺少 data.packages", json);
                 }
 
                 const modifiedText = JSON.stringify(json);
@@ -67,6 +73,7 @@ window.EmojiEnhancerCore = (function () {
                     headers
                 });
             } catch (err) {
+                console.error("[EmojiEnhancer] 表情接口拦截处理失败", err);
                 return originalFetch.apply(this, args);
             }
         };
@@ -76,7 +83,10 @@ window.EmojiEnhancerCore = (function () {
 
     const loadAndCache = async (mid, buildDataFn) => {
         const csrf = getCsrf();
-        if (!csrf || !mid) return null;
+        if (!csrf || !mid) {
+            console.warn("[EmojiEnhancer] 跳过充电表情加载：缺少 CSRF 或用户 ID", { hasCsrf: !!csrf, mid });
+            return null;
+        }
 
         try {
             const params = new URLSearchParams({
@@ -90,7 +100,10 @@ window.EmojiEnhancerCore = (function () {
                 credentials: "include",
                 signal: AbortSignal.timeout?.(10000)
             });
-            if (!resp.ok) return null;
+            if (!resp.ok) {
+                console.error("[EmojiEnhancer] 充电权益接口请求失败", { status: resp.status, mid });
+                return null;
+            }
             const res = await resp.json();
 
             if (res?.data?.rights) {
@@ -113,8 +126,12 @@ window.EmojiEnhancerCore = (function () {
                     cachedPreloadEmoji = buildDataFn(rawEmojis, mid, isLocked);
                     return { rawEmojis, mid, isLocked };
                 }
+                console.warn("[EmojiEnhancer] 充电权益接口没有可用表情", { mid });
+            } else {
+                console.error("[EmojiEnhancer] 充电权益接口响应缺少 data.rights", res);
             }
         } catch (err) {
+            console.error("[EmojiEnhancer] 加载充电表情失败", err);
         }
     };
 

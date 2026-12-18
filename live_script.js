@@ -1,15 +1,27 @@
 (async function () {
+    const reportStatus = (step, state, detail = "") => {
+        window.postMessage({ type: "emoji-enhancer:status", step, state, detail }, "*");
+    };
     const core = window.EmojiEnhancerCore;
     try {
+        if (!core) throw new Error("核心模块未加载");
         core.setupInterceptor();
+        reportStatus("interceptor", "success");
     }
-    catch (err) { return; }
+    catch (err) {
+        reportStatus("interceptor", "failure", err.message);
+        console.error("[EmojiEnhancer] 直播页初始化通用拦截器失败", err);
+        return;
+    }
 
     //直播间单独走一个拦截器
     const EMOTE_API_PATH = "api.live.bilibili.com/xlive/web-ucenter/v2/emoticon/GetEmoticons";
 
     const setupInterceptor = () => {
-        if (typeof XMLHttpRequest !== 'function') return;
+        if (typeof XMLHttpRequest !== 'function') {
+            console.error("[EmojiEnhancer] XMLHttpRequest 不可用，无法安装直播表情拦截器");
+            return;
+        }
 
         const originalOpen = XMLHttpRequest.prototype.open;
         const originalSend = XMLHttpRequest.prototype.send;
@@ -40,7 +52,7 @@
                             get: () => modifiedText
                         });
                     } catch (e) {
-                        console.warn("直播间表情包响应解析失败", e);
+                        console.error("[EmojiEnhancer] 直播间表情包响应解析或注入失败", e);
                     }
                 }
                 if (typeof originalOnReadyStateChange === 'function') {
@@ -50,6 +62,7 @@
 
             return originalSend.apply(this, args);
         };
+        return true;
     };
 
     let isSuccess = false;
@@ -136,7 +149,11 @@
     // 没替换成功，走网络拦截器
     if (!isSuccess) {
         // console.warn("未能成功替换webpack模块，尝试使用XHR拦截器");
-        setupInterceptor();
+        if (!setupInterceptor()) {
+            reportStatus("interceptor", "failure", "XMLHttpRequest 拦截器未能安装");
+            return;
+        }
+        reportStatus("interceptor", "success");
     }
 
     const buildLiveData = (emos, mid, perm) => {
@@ -186,12 +203,49 @@
         };
     };
 
-    const mid = window.__NEPTUNE_IS_MY_WAIFU__?.roomInfoRes?.data?.room_info?.uid;
-    if (!mid) return;
-    await core.loadAndCache(mid, (emos, mid, locked) => {
+    // 对于常规直播间，直接获取mid即可
+    let mid = window.__NEPTUNE_IS_MY_WAIFU__?.roomInfoRes?.data?.room_info?.uid;
+    if (mid) {
+        reportStatus("uidPage", "success", String(mid));
+        reportStatus("uidApi", "skipped", "页面已提供 UID");
+    } else {
+        reportStatus("uidPage", "warning", "首次从页面获取 UID 失败，正在尝试 API 回退");
+        reportStatus("uidApi", "pending", "准备通过房间号查询");
+        const roomPathname = window.location.pathname;
+        const roomId = roomPathname.match(/^\/(\d+)/)?.[1];
+        if (!roomId) {
+            console.error("[EmojiEnhancer] 无法获取直播间用户 ID：页面路径中没有有效房间号", roomPathname);
+            reportStatus("uidApi", "failure", "当前页面路径中没有有效房间号");
+            return;
+        }
+
+        try {
+            const response = await core.originalFetch.call(window,
+                `https://api.live.bilibili.com/room/v1/Room/get_info?room_id=${encodeURIComponent(roomId)}`,
+                { method: "GET", credentials: "include" }
+            );
+            const result = await response.json();
+            if (!response.ok || result?.code !== 0 || !result?.data?.uid) {
+                console.error("[EmojiEnhancer] 查询直播间信息失败，无法加载充电表情", {
+                    status: response.status,
+                    roomId,
+                    result
+                });
+                reportStatus("uidApi", "failure", "房间信息接口未返回有效 UID");
+                return;
+            }
+            mid = result.data.uid;
+            reportStatus("uidApi", "success", String(mid));
+        } catch (err) {
+            console.error("[EmojiEnhancer] 请求直播间信息失败", { roomId, err });
+            reportStatus("uidApi", "failure", err.message);
+            return;
+        }
+    }
+    const loaded = await core.loadAndCache(mid, (emos, mid, locked) => {
         window.preloadEmoji = buildLiveData(emos, mid, locked ? 0 : 1);
         return core.baseBuildData(emos, mid);
     });
-
+    reportStatus("data", loaded ? "success" : "failure", loaded ? `${loaded.rawEmojis.length} 个表情` : "表情数据加载失败，详情见控制台");
 
 })();

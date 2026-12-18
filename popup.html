@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>启动状态</title>
+    <style>
+        body {
+            min-width: 280px;
+            margin: 0;
+            padding: 16px;
+            color: #222;
+            font: 14px/1.5 system-ui, sans-serif;
+        }
+
+        h1 {
+            margin: 0 0 12px;
+            font-size: 16px;
+        }
+
+        ul {
+            display: grid;
+            gap: 8px;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        li {
+            display: grid;
+            grid-template-columns: 20px 1fr;
+            align-items: start;
+            gap: 8px;
+        }
+
+        .icon {
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .success { color: #188038; }
+        .warning { color: #b06000; }
+        .failure { color: #d93025; }
+        .pending { color: #777; }
+        .detail {
+            color: #666;
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
+    </style>
+</head>
+<body>
+    <h1>扩展启动状态</h1>
+    <ul id="status-list" aria-live="polite"></ul>
+    <script src="popup.js"></script>
+</body>
+</html>
