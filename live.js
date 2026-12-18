@@ -69,7 +69,7 @@ const reportSubframeStatus = (frameUrls) => {
     } else {
         statuses.subframe = {
             state: "warning",
-            detail: `检测到 ${frameUrls.length} 个直播子 frame；暂不处理子 frame 数据`
+            detail: `检测到 ${frameUrls.length} 个直播子 frame`
         };
     }
     reportStatus("subframe", statuses.subframe.state, statuses.subframe.detail);
@@ -131,8 +131,6 @@ window.addEventListener("message", (event) => {
 });
 
 (async () => {
-    if (window !== window.top) return;
-
     try {
         if (!chrome?.runtime?.getURL) {
             throw new Error('Not in Chrome extension context');

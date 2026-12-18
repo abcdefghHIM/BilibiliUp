@@ -6,7 +6,6 @@
     try {
         if (!core) throw new Error("核心模块未加载");
         core.setupInterceptor();
-        reportStatus("interceptor", "success");
     }
     catch (err) {
         reportStatus("interceptor", "failure", err.message);
@@ -212,7 +211,6 @@
 
     if (mid) {
         reportStatus("uidPage", "success", String(mid));
-        reportStatus("uidApi", "skipped", "页面已提供 UID");
     } else {
         reportStatus("uidPage", "warning", "首次从页面获取 UID 失败，正在尝试 API 回退");
         reportStatus("uidApi", "pending", "准备通过房间号查询");
