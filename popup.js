@@ -12,7 +12,6 @@ const ICONS = {
     success: "✓",
     warning: "!",
     failure: "!",
-    skipped: "–",
     pending: "…"
 };
 
@@ -24,9 +23,8 @@ const render = (statuses) => {
     list.replaceChildren();
 
     for (const [key, label] of STEPS) {
-        if (key === "subframe" && !location.href.includes("live.bilibili.com")) continue;
         if (key === "subframe" && (!currentStatuses.subframe || currentStatuses.subframe.state === "hidden")) continue;
-        if (["uidPage", "uidApi", "data"].includes(key) && !currentStatuses[key]) continue;
+        if (["page", "uidPage", "uidApi", "data"].includes(key) && !currentStatuses[key]) continue;
         if (key === "uidApi" && currentStatuses.uidPage?.state === "success") continue;
         const status = currentStatuses[key] || { state: "pending" };
         const item = document.createElement("li");

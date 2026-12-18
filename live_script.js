@@ -6,7 +6,6 @@
     try {
         if (!core) throw new Error("核心模块未加载");
         core.setupInterceptor();
-        reportStatus("interceptor", "success");
     }
     catch (err) {
         reportStatus("interceptor", "failure", err.message);
@@ -203,19 +202,30 @@
         };
     };
 
-    // 对于常规直播间，直接获取mid即可
-    let mid = window.__NEPTUNE_IS_MY_WAIFU__?.roomInfoRes?.data?.room_info?.uid;
+    let mid;
+    try {
+        mid = window.top.__NEPTUNE_IS_MY_WAIFU__?.roomInfoRes?.data?.room_info?.uid;
+    } catch (err) {
+        console.error("[EmojiEnhancer] 无法读取顶层直播间用户信息", err);
+    }
+
     if (mid) {
         reportStatus("uidPage", "success", String(mid));
-        reportStatus("uidApi", "skipped", "页面已提供 UID");
     } else {
         reportStatus("uidPage", "warning", "首次从页面获取 UID 失败，正在尝试 API 回退");
         reportStatus("uidApi", "pending", "准备通过房间号查询");
-        const roomPathname = window.location.pathname;
-        const roomId = roomPathname.match(/^\/(\d+)/)?.[1];
+        let roomId;
+        try {
+            roomId = window.top.location.pathname.match(/^\/(\d+)/)?.[1];
+        } catch (err) {
+            console.error("[EmojiEnhancer] 无法读取顶层直播间路径", err);
+            reportStatus("uidApi", "failure", err.message);
+            return;
+        }
+
         if (!roomId) {
-            console.error("[EmojiEnhancer] 无法获取直播间用户 ID：页面路径中没有有效房间号", roomPathname);
-            reportStatus("uidApi", "failure", "当前页面路径中没有有效房间号");
+            console.error("[EmojiEnhancer] 顶层页面路径中没有有效直播间号", window.top.location.href);
+            reportStatus("uidApi", "failure", "顶层页面路径中没有有效直播间号");
             return;
         }
 
@@ -226,7 +236,7 @@
             );
             const result = await response.json();
             if (!response.ok || result?.code !== 0 || !result?.data?.uid) {
-                console.error("[EmojiEnhancer] 查询直播间信息失败，无法加载充电表情", {
+                console.error("[EmojiEnhancer] 查询直播间用户信息失败", {
                     status: response.status,
                     roomId,
                     result
@@ -237,15 +247,15 @@
             mid = result.data.uid;
             reportStatus("uidApi", "success", String(mid));
         } catch (err) {
-            console.error("[EmojiEnhancer] 请求直播间信息失败", { roomId, err });
+            console.error("[EmojiEnhancer] 请求直播间用户信息失败", { roomId, err });
             reportStatus("uidApi", "failure", err.message);
             return;
         }
     }
+
     const loaded = await core.loadAndCache(mid, (emos, mid, locked) => {
         window.preloadEmoji = buildLiveData(emos, mid, locked ? 0 : 1);
         return core.baseBuildData(emos, mid);
     });
     reportStatus("data", loaded ? "success" : "failure", loaded ? `${loaded.rawEmojis.length} 个表情` : "表情数据加载失败，详情见控制台");
-
 })();
