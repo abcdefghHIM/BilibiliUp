@@ -186,8 +186,48 @@
         };
     };
 
-    const mid = window.__NEPTUNE_IS_MY_WAIFU__?.roomInfoRes?.data?.room_info?.uid;
-    if (!mid) return;
+    let mid;
+    try {
+        mid = window.top.__NEPTUNE_IS_MY_WAIFU__?.roomInfoRes?.data?.room_info?.uid;
+    } catch (err) {
+        console.error("[EmojiEnhancer] 无法读取顶层直播间用户信息", err);
+    }
+
+    if (!mid) {
+        let roomId;
+        try {
+            roomId = window.top.location.pathname.match(/^\/(\d+)/)?.[1];
+        } catch (err) {
+            console.error("[EmojiEnhancer] 无法读取顶层直播间路径", err);
+            return;
+        }
+
+        if (!roomId) {
+            console.error("[EmojiEnhancer] 顶层页面路径中没有有效直播间号", window.top.location.href);
+            return;
+        }
+
+        try {
+            const response = await core.originalFetch.call(window,
+                `https://api.live.bilibili.com/room/v1/Room/get_info?room_id=${encodeURIComponent(roomId)}`,
+                { method: "GET", credentials: "include" }
+            );
+            const result = await response.json();
+            if (!response.ok || result?.code !== 0 || !result?.data?.uid) {
+                console.error("[EmojiEnhancer] 查询直播间用户信息失败", {
+                    status: response.status,
+                    roomId,
+                    result
+                });
+                return;
+            }
+            mid = result.data.uid;
+        } catch (err) {
+            console.error("[EmojiEnhancer] 请求直播间用户信息失败", { roomId, err });
+            return;
+        }
+    }
+
     await core.loadAndCache(mid, (emos, mid, locked) => {
         window.preloadEmoji = buildLiveData(emos, mid, locked ? 0 : 1);
         return core.baseBuildData(emos, mid);
