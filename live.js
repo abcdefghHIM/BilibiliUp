@@ -43,11 +43,24 @@ const statuses = {
     data: { state: "pending" }
 };
 
+const isExtensionContextValid = () => {
+    try {
+        return Boolean(chrome.runtime?.id);
+    } catch {
+        return false;
+    }
+};
+
 const reportStatus = (step, state, detail = "") => {
     statuses[step] = { state, detail };
-    chrome.runtime.sendMessage({ type: "emoji-enhancer:status", statuses }, () => {
-        void chrome.runtime.lastError;
-    });
+    try {
+        if (!isExtensionContextValid()) return;
+        chrome.runtime.sendMessage({ type: "emoji-enhancer:status", statuses }, () => {
+            void chrome.runtime.lastError;
+        });
+    } catch (err) {
+        if (isExtensionContextValid()) console.error("[EmojiEnhancer] 状态上报失败", err);
+    }
 };
 
 const reportSubframeStatus = (frameUrls) => {
@@ -59,9 +72,7 @@ const reportSubframeStatus = (frameUrls) => {
             detail: `检测到 ${frameUrls.length} 个直播子 frame；暂不处理子 frame 数据`
         };
     }
-    chrome.runtime.sendMessage({ type: "emoji-enhancer:status", statuses }, () => {
-        void chrome.runtime.lastError;
-    });
+    reportStatus("subframe", statuses.subframe.state, statuses.subframe.detail);
 };
 
 if (window !== window.top) {
@@ -101,12 +112,18 @@ if (window !== window.top) {
     }
 }
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message.type === "emoji-enhancer:get-status") {
-        sendResponse({ statuses: { ...statuses } });
-        return true;
+try {
+    if (isExtensionContextValid()) {
+        chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+            if (message.type === "emoji-enhancer:get-status") {
+                sendResponse({ statuses: { ...statuses } });
+                return true;
+            }
+        });
     }
-});
+} catch (err) {
+    if (isExtensionContextValid()) console.error("[EmojiEnhancer] 状态监听器注册失败", err);
+}
 
 window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.type !== "emoji-enhancer:status") return;
